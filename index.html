@@ -1,0 +1,401 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Susa Biriyanis — Weekend Takeaway</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: { brand: { 600: '#D97706' } } } } };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, 'Helvetica Neue', Arial; }
+    .btn-primary { @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-2xl font-semibold bg-brand-600 text-white shadow hover:bg-amber-700 transition; }
+    .btn-secondary { @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-2xl font-semibold bg-white text-neutral-800 border shadow-sm hover:bg-neutral-50 transition; }
+    .btn-ghost { @apply inline-flex items-center gap-2 px-3 py-2 rounded-xl font-medium border bg-white hover:bg-neutral-50; }
+    .btn-cart { @apply inline-flex items-center gap-2 px-3 py-2 rounded-xl font-semibold bg-neutral-900 text-white hover:bg-neutral-800; }
+    .icon-btn { @apply inline-flex items-center justify-center w-9 h-9 rounded-xl border hover:bg-neutral-50; }
+    .chip { @apply inline-flex items-center gap-2 px-3 py-2 rounded-xl border bg-white hover:bg-neutral-50; }
+    .chip-active { @apply bg-emerald-50 border-emerald-300 text-emerald-700; }
+    .label { @apply block text-xs font-semibold uppercase tracking-wide text-neutral-500 mb-1; }
+    .input { @apply w-full px-3 py-2 rounded-xl border bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/40; }
+    .icon-link { @apply inline-flex items-center justify-center w-9 h-9 rounded-xl border hover:bg-neutral-50; }
+    .badge { @apply text-xs px-2 py-1 rounded-full border; }
+  </style>
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-gradient-to-b from-amber-50 via-orange-50 to-white text-neutral-900 min-h-screen">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useMemo, useState, useEffect } = React;
+
+    const YOUR_WHATSAPP_NUMBER = "19012702130"; // change to your number (country code + number, no + or spaces)
+    const ADMIN_PIN = "2580"; // change this
+    const pickupAddress = "366 S Highland St, Memphis, TN 38111"; // change
+    const gmapEmbed = "https://www.google.com/maps?q=366%20S%20Highland%20St%2C%20Memphis%2C%20TN%2038111&output=embed"; // change
+
+    const INITIAL_MENU = [
+      { id: "mutton-biryani", name: "Mutton Dum Biryani", price: 15.0,
+        desc: "Slow-cooked, fragrant basmati, tender mutton, authentic dum.",
+        badge: "Bestseller",
+        img: "https://images.unsplash.com/photo-1604908554027-54b2e9f54f4f?q=80&w=1500&auto=format&fit=crop" },
+      { id: "chicken-curry", name: "Chicken Curry", price: 10.0,
+        desc: "Rich, aromatic gravy — perfect with biryani rice.",
+        badge: "Popular",
+        img: "https://images.unsplash.com/photo-1598970434795-0c54fe7c0642?q=80&w=1500&auto=format&fit=crop" },
+    ];
+
+    const currency = (n) => `$${n.toFixed(2)}`;
+    function isWeekend(date = new Date()) { const d = date.getDay(); return d === 0 || d === 6; }
+    function nextWeekendDates(from = new Date()) {
+      const sat = new Date(from), sun = new Date(from), day = from.getDay();
+      sat.setDate(from.getDate() + ((6 - day + 7) % 7)); sun.setDate(from.getDate() + ((7 - day) % 7));
+      sat.setHours(0,0,0,0); sun.setHours(0,0,0,0); return { sat, sun };
+    }
+    function phoneToWhatsApp(phone) { const d = String(phone).replace(/\D/g, ""); return d.length===10 ? `1${d}` : d; }
+
+    function Logo(){ return (
+      <div className="flex items-center gap-3">
+        <svg width="42" height="42" viewBox="0 0 64 64" className="drop-shadow-sm">
+          <defs><linearGradient id="gold" x1="0" x2="1"><stop offset="0%" stopColor="#f5d76e"/><stop offset="100%" stopColor="#d4af37"/></linearGradient></defs>
+          <rect x="10" y="26" width="44" height="18" rx="8" fill="url(#gold)" />
+          <rect x="20" y="22" width="24" height="6" rx="3" fill="#222" />
+          <path d="M24 18 C26 10, 30 10, 32 18" stroke="#d4af37" strokeWidth="2" fill="none"/>
+          <path d="M32 18 C34 10, 38 10, 40 18" stroke="#f5d76e" strokeWidth="2" fill="none"/>
+        </svg>
+        <div>
+          <div className="text-2xl font-extrabold tracking-tight">Susa Biriyanis</div>
+          <div className="text-xs uppercase tracking-[0.2em] text-neutral-500">Weekend Takeaway</div>
+        </div>
+      </div>
+    );}
+
+    function AdminModal({ open, onClose, orders, setOrders, unlockAdd, setUnlockAdd }) {
+      const [pin, setPin] = React.useState("");
+
+      function setStatus(id, status){ setOrders(S=>S.map(o=>o.id===id?{...o,status}:o)); }
+      function clearAll(){ if(confirm("Clear all saved orders?")) setOrders([]); }
+      function waMsgFor(order, status){
+        const lines = order.items.map(i=>`${i.name} x${i.qty} = ${currency(i.price*i.qty)}`).join("%0A");
+        const base = `Hello ${encodeURIComponent(order.customer.name)},%0A%0AYour order at Susa Biriyanis:%0A${lines}%0A%0ATotal: ${currency(order.total)}%0ADate: ${order.selectedDate} @ ${order.selectedTime}%0AMode: ${order.deliveryMode.toUpperCase()}`;
+        let tail=""; if(status==='accepted') tail=`%0A%0AStatus: ACCEPTED ✅%0AThanks! We'll start prepping soon.`;
+        if(status==='ready') tail=`%0A%0AStatus: READY ✅%0AYour order is ready for pickup / out for delivery.`;
+        if(status==='cancelled') tail=`%0A%0AStatus: CANCELLED ❌%0A(If this is a mistake, reply here.)`;
+        return `${base}${tail}`;
+      }
+      function openWA(toNumber, text){ const n = phoneToWhatsApp(toNumber); window.open(`https://wa.me/${n}?text=${text}`, "_blank"); }
+
+      React.useEffect(()=>{ if(open) setPin(""); },[open]);
+
+      if(!open) return null;
+      return (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
+          <div className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl border p-4" onClick={(e)=>e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-3">
+              <div className="text-xl font-bold flex items-center gap-2">🛡️ Admin Panel</div>
+              <button className="btn-ghost" onClick={onClose}>✕</button>
+            </div>
+
+            {!unlockAdd ? (
+              <div className="space-y-3">
+                <div className="text-sm text-neutral-600">Enter Admin PIN to manage menu & orders.</div>
+                <div className="flex gap-2">
+                  <input className="input" placeholder="Enter PIN" value={pin} onChange={(e)=>setPin(e.target.value)} />
+                  <button className="btn-primary" onClick={()=>{ if(pin===ADMIN_PIN){ setUnlockAdd(true); } else { alert("Wrong PIN"); } }}>Unlock</button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="text-sm text-neutral-500">{orders.length} Orders</div>
+                  <button className="btn-ghost" onClick={clearAll}>Clear All</button>
+                </div>
+
+                <div className="max-h-[60vh] overflow-auto grid gap-3">
+                  {orders.map((o)=> (
+                    <div key={o.id} className="p-3 border rounded-xl">
+                      <div className="text-sm text-neutral-500">{new Date(o.id).toLocaleString()}</div>
+                      <div className="font-semibold">{o.customer.name} • {o.customer.phone}</div>
+                      <div className="text-sm">{o.deliveryMode.toUpperCase()} • {o.selectedDate} @ {o.selectedTime}</div>
+                      <ul className="mt-2 text-sm list-disc pl-5">
+                        {o.items.map(it=> <li key={it.id}>{it.name} x{it.qty} — {currency(it.price*it.qty)}</li>)}
+                      </ul>
+                      <div className="mt-2 text-sm">Total: <b>{currency(o.total)}</b></div>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <span className="text-xs px-2 py-1 rounded-full border">Status: {o.status}</span>
+                        <button className="btn-ghost" onClick={()=>setStatus(o.id,'accepted')}>Mark Accepted</button>
+                        <button className="btn-ghost" onClick={()=>setStatus(o.id,'ready')}>Mark Ready</button>
+                        <button className="btn-ghost" onClick={()=>setStatus(o.id,'cancelled')}>Cancel</button>
+                        <button className="btn-secondary" onClick={()=>openWA(o.customer.phone, waMsgFor(o, o.status))}>Send WhatsApp</button>
+                      </div>
+                    </div>
+                  ))}
+                  {orders.length===0 && <div className="text-sm text-neutral-500">No orders yet. When a customer checks out, a copy is saved here.</div>}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function App(){
+      const [menu, setMenu] = useState(INITIAL_MENU);
+      const [cart, setCart] = useState([]);
+      const [deliveryMode, setDeliveryMode] = useState("pickup");
+      const [customer, setCustomer] = useState({ name: "", phone: "", address: "" });
+      const [note, setNote] = useState("");
+      const [selectedDate, setSelectedDate] = useState("");
+      const [selectedTime, setSelectedTime] = useState("");
+      const [promo, setPromo] = useState("");
+      const [showAddItem, setShowAddItem] = useState(false);
+
+      const [adminOpen, setAdminOpen] = useState(false);
+      const [adminUnlocked, setAdminUnlocked] = useState(false);
+      const [orders, setOrders] = useState(()=>{
+        try { return JSON.parse(localStorage.getItem('susa_orders')||'[]'); } catch { return []; }
+      });
+      useEffect(()=>{ localStorage.setItem('susa_orders', JSON.stringify(orders)); }, [orders]);
+
+      const today = new Date();
+      const { sat, sun } = useMemo(()=> nextWeekendDates(today), []);
+      const weekendNow = isWeekend(today);
+
+      const timeslots = ["11:00 AM","11:30 AM","12:00 PM","12:30 PM","1:00 PM","1:30 PM","2:00 PM","2:30 PM","3:00 PM","5:30 PM","6:00 PM","6:30 PM","7:00 PM"];
+      const subtotal = useMemo(()=> cart.reduce((s,i)=>s+i.price*i.qty,0), [cart]);
+      const deliveryFee = deliveryMode==="delivery" && subtotal>0 ? 3 : 0;
+      const discount = promo.trim().toUpperCase()==="SUSA5" ? Math.min(5, subtotal*0.2) : 0;
+      const total = Math.max(0, subtotal + deliveryFee - discount);
+
+      function addToCart(item){ setCart(c=>{ const f=c.find(x=>x.id===item.id); return f? c.map(x=>x.id===item.id?{...x,qty:x.qty+1}:x) : [...c,{...item,qty:1}]; }); }
+      function inc(id){ setCart(c=>c.map(x=>x.id===id?{...x,qty:x.qty+1}:x)); }
+      function dec(id){ setCart(c=>c.flatMap(x=>x.id===id?(x.qty>1?[{...x,qty:x.qty-1}]:[]):[x])); }
+
+      function cartMessage(){
+        const lines = cart.map(i=>`${i.name} x${i.qty} = ${currency(i.price*i.qty)}`).join("%0A");
+        const when = selectedDate && selectedTime ? `\nWhen: ${selectedDate} @ ${selectedTime}` : "";
+        const mode = `\nMode: ${deliveryMode.toUpperCase()}`;
+        const addr = deliveryMode==="delivery" && customer.address ? `\nAddress: ${customer.address}` : "";
+        const meta = `\nName: ${customer.name}\nPhone: ${customer.phone}`;
+        const nn = note ? `\nNote: ${encodeURIComponent(note)}` : "";
+        const totals = `\nSubtotal: ${currency(subtotal)}${deliveryFee?`\nDelivery: ${currency(deliveryFee)}`:""}${discount?`\nDiscount: -${currency(discount)}`:""}\nTotal: ${currency(total)}`;
+        return `Susa Biriyanis Order:%0A${lines}${encodeURIComponent(when+mode+addr+meta)}${nn}%0A${encodeURIComponent(totals)}`;
+      }
+      function waLink(){ return `https://wa.me/${YOUR_WHATSAPP_NUMBER}?text=${cartMessage()}`; }
+      function mailtoLink(){ const subject=encodeURIComponent("New Weekend Order – Susa Biriyanis"); const body=cartMessage().replaceAll("%0A","%0D%0A"); return `mailto:orders@susabiriyanis.com?subject=${subject}&body=${body}`; }
+
+      function isOrderableDate(dateStr){ const d=new Date(dateStr+"T00:00:00"); return isWeekend(d); }
+      useEffect(()=>{ if(selectedDate && !isOrderableDate(selectedDate)){ alert("Orders are only available on Saturday & Sunday. Please pick a weekend date."); setSelectedDate(""); }},[selectedDate]);
+
+      function handleCheckout(e){
+        e.preventDefault();
+        if(cart.length===0) return alert("Your cart is empty.");
+        if(!customer.name || !customer.phone) return alert("Please enter name and phone number.");
+        if(!selectedDate || !selectedTime) return alert("Please select a pickup/delivery date & time.");
+        if(deliveryMode==="delivery" && !customer.address) return alert("Please enter delivery address.");
+        const order = { id: Date.now(), items: cart, subtotal, deliveryFee, discount, total, customer, deliveryMode, selectedDate, selectedTime, note, status: "pending" };
+        setOrders(o=>[order, ...o]);
+        window.open(waLink(), "_blank");
+      }
+
+      function AddItemForm(){
+        const [name,setName] = useState(""); const [price,setPrice]=useState(""); const [desc,setDesc]=useState(""); const [img,setImg]=useState(""); const [badge,setBadge]=useState("");
+        function addCustom(){ const p=parseFloat(price); if(!name||!price||isNaN(p)) return alert("Enter valid name and price."); const id=name.toLowerCase().replace(/[^a-z0-9]+/g,"-"); setMenu(m=>[...m,{id,name,price:p,desc,img,badge}]); setName("");setPrice("");setDesc("");setImg("");setBadge(""); setShowAddItem(false); }
+        return (<div className="p-4 bg-white rounded-2xl shadow-xl border">
+          <div className="text-lg font-semibold mb-3">Add New Menu Item</div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <input className="input" placeholder="Name" value={name} onChange={e=>setName(e.target.value)} />
+            <input className="input" placeholder="Price (e.g. 12)" value={price} onChange={e=>setPrice(e.target.value)} />
+            <input className="input md:col-span-2" placeholder="Short description" value={desc} onChange={e=>setDesc(e.target.value)} />
+            <input className="input md:col-span-2" placeholder="Image URL (optional)" value={img} onChange={e=>setImg(e.target.value)} />
+            <input className="input" placeholder="Badge (e.g. Spicy)" value={badge} onChange={e=>setBadge(e.target.value)} />
+            <button onClick={addCustom} className="btn-primary md:col-span-2">Save Item</button>
+          </div>
+        </div>);
+      }
+
+      return (<div>
+        <header className="sticky top-0 z-40 backdrop-blur bg-white/70 border-b">
+          <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+            <Logo />
+            <div className="flex items-center gap-2">
+              <button className="btn-ghost" onClick={()=>setAdminOpen(true)}>🛡️ Admin</button>
+              <a href={`tel:+${YOUR_WHATSAPP_NUMBER}`} className="hidden sm:flex items-center gap-2 text-sm font-medium px-3 py-2 rounded-xl bg-emerald-100 text-emerald-700 hover:bg-emerald-200">📞 Call / WhatsApp</a>
+              <button className="btn-cart">🛒 <span className="ml-1">{cart.reduce((s,i)=>s+i.qty,0)}</span></button>
+            </div>
+          </div>
+        </header>
+
+        <section className="relative overflow-hidden">
+          <div className="max-w-6xl mx-auto px-4 py-10 grid md:grid-cols-2 gap-8 items-center">
+            <div>
+              <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                ⏰ WEEKEND ONLY • SAT & SUN
+              </div>
+              <h1 className="mt-4 text-4xl md:text-5xl font-extrabold leading-tight">
+                Royal <span className="text-amber-600">Hyderabadi</span> Biryani
+                <span className="block text-2xl md:text-3xl mt-2 font-semibold text-neutral-600">Takeaway from Home Kitchen</span>
+              </h1>
+              <p className="mt-4 text-neutral-600 max-w-prose">Slow-cooked dum, premium spices, and Memphis love. Pre-order for Saturday or Sunday — limited batches, cooked fresh!</p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <a href="#menu" className="btn-primary">🍽️ Explore Menu</a>
+                <a href="#order" className="btn-secondary">🛒 Order for Weekend</a>
+              </div>
+            </div>
+            <div className="relative">
+              <div className="aspect-[4/3] rounded-3xl overflow-hidden shadow-2xl border">
+                <img src="https://images.unsplash.com/photo-1550547660-d9450f859349?q=80&w=1600&auto=format&fit=crop" alt="Biryani" className="w-full h-full object-cover"/>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="menu" className="max-w-6xl mx-auto px-4 py-12">
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-3xl font-bold">Menu</h2>
+            {adminUnlocked && (<button className="btn-ghost" onClick={()=>setShowAddItem(s=>!s)}>➕ Add item</button>)}
+          </div>
+          {adminUnlocked && showAddItem && <AddItemForm />}
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {menu.map(item=> (
+              <div key={item.id} className="group rounded-3xl overflow-hidden bg-white border shadow hover:shadow-xl transition">
+                <div className="relative">
+                  <img src={item.img || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?q=80&w=1400&auto=format&fit=crop"} alt={item.name} className="h-44 w-full object-cover"/>
+                  {item.badge && <div className="absolute top-3 left-3 text-xs px-2 py-1 rounded-full bg-amber-600 text-white shadow">{item.badge}</div>}
+                </div>
+                <div className="p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-lg font-semibold">{item.name}</div>
+                      <div className="text-sm text-neutral-600">{item.desc}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-xl font-bold">{currency(item.price)}</div>
+                    </div>
+                  </div>
+                  <button className="btn-primary mt-4 w-full" onClick={()=>addToCart(item)}>🛒 Add to cart</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section id="order" className="bg-neutral-50 border-t">
+          <div className="max-w-6xl mx-auto px-4 py-12 grid lg:grid-cols-2 gap-8">
+            <div>
+              <h2 className="text-3xl font-bold mb-4">Your Order</h2>
+              {cart.length === 0 ? (
+                <div className="p-6 bg-white border rounded-2xl text-neutral-600">Your cart is empty. Add items from the menu.</div>
+              ) : (
+                <div className="p-4 bg-white border rounded-2xl">
+                  {cart.map(i=> (
+                    <div key={i.id} className="flex items-center justify-between py-3 border-b last:border-0">
+                      <div>
+                        <div className="font-medium">{i.name}</div>
+                        <div className="text-sm text-neutral-500">{currency(i.price)} each</div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button className="icon-btn" onClick={()=>dec(i.id)}>➖</button>
+                        <div className="w-8 text-center font-semibold">{i.qty}</div>
+                        <button className="icon-btn" onClick={()=>inc(i.id)}>➕</button>
+                        <div className="w-20 text-right font-semibold">{currency(i.price * i.qty)}</div>
+                      </div>
+                    </div>
+                  ))}
+                  <div className="mt-4 flex items-center justify-between text-sm">
+                    <div className="text-neutral-500">Delivery Fee</div>
+                    <div className="font-medium">{currency(deliveryFee)}</div>
+                  </div>
+                  <div className="mt-3 pt-3 border-t flex items-center justify-between text-lg font-bold">
+                    <div>Total</div><div>{currency(total)}</div>
+                  </div>
+                </div>
+              )}
+              <div className="mt-4 flex gap-2">
+                <input className="input" placeholder="Promo code (e.g. SUSA5)" value={promo} onChange={(e)=>setPromo(e.target.value)} />
+              </div>
+            </div>
+
+            <form className="space-y-4" onSubmit={handleCheckout}>
+              <h2 className="text-3xl font-bold mb-2">Checkout</h2>
+              <div className="p-4 bg-white border rounded-2xl grid grid-cols-1 md:grid-cols-2 gap-3">
+                <input className="input" placeholder="Full name" value={customer.name} onChange={(e)=>setCustomer({...customer, name:e.target.value})} />
+                <input className="input" placeholder="Phone (with country code if not US)" value={customer.phone} onChange={(e)=>setCustomer({...customer, phone:e.target.value})} />
+                <div className="md:col-span-2 flex gap-2">
+                  <button type="button" onClick={()=>setDeliveryMode("pickup")} className={`chip ${deliveryMode==='pickup'?'chip-active':''}`}>🏬 Pickup</button>
+                  <button type="button" onClick={()=>setDeliveryMode("delivery")} className={`chip ${deliveryMode==='delivery'?'chip-active':''}`}>🚚 Delivery</button>
+                </div>
+                <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="col-span-1 md:col-span-2">
+                    <label className="label">Select date (Sat/Sun only)</label>
+                    <input className="input w-full" type="date" value={selectedDate} onChange={(e)=>setSelectedDate(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="label">Time</label>
+                    <select className="input" value={selectedTime} onChange={(e)=>setSelectedTime(e.target.value)}>
+                      <option value="">Select</option>
+                      {timeslots.map(t=> <option key={t} value={t}>{t}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <textarea className="input md:col-span-2" rows="3" placeholder="Any note (spice level, no egg, gate code, etc.)" value={note} onChange={(e)=>setNote(e.target.value)} />
+                {deliveryMode==='delivery' && <input className="input md:col-span-2" placeholder="Delivery address" value={customer.address} onChange={(e)=>setCustomer({...customer, address:e.target.value})} />}
+                <div className="md:col-span-2 flex flex-wrap gap-3">
+                  <button type="submit" className="btn-primary">✅ Place order via WhatsApp</button>
+                  <a href={mailtoLink()} className="btn-secondary" onClick={(e)=>{ if(cart.length===0){ e.preventDefault(); alert('Add items before emailing.');}}}>✉️ Email order</a>
+                </div>
+                <div className="md:col-span-2 text-xs text-neutral-500">No online gateway fees. You’ll receive a confirmation on WhatsApp/SMS. Pay <b>Cash on Delivery</b> or at Pickup.</div>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section className="max-w-6xl mx-auto px-4 py-12 grid lg:grid-cols-2 gap-8 items-start">
+          <div className="rounded-2xl overflow-hidden border shadow">
+            <iframe title="pickup-location" src={gmapEmbed} className="w-full h-[320px]" loading="lazy" allowFullScreen></iframe>
+          </div>
+          <div className="space-y-4">
+            <h3 className="text-2xl font-bold">Pickup Location & Hours</h3>
+            <div className="flex items-start gap-3">📍
+              <div><div className="font-semibold">{pickupAddress}</div>
+              <div className="text-sm text-neutral-600">Exact address shared on confirmation if you choose delivery.</div></div>
+            </div>
+            <div className="flex items-start gap-3">⏰
+              <div><div className="font-semibold">Saturday & Sunday</div>
+              <div className="text-sm text-neutral-600">Pickup windows: 11:00 AM – 2:30 PM, 5:30 PM – 7:00 PM</div></div>
+            </div>
+            <div className="flex items-start gap-3">☎️
+              <div><div className="font-semibold">Order Hotline</div>
+              <div className="text-sm text-neutral-600">WhatsApp/Text: +{YOUR_WHATSAPP_NUMBER}</div></div>
+            </div>
+          </div>
+        </section>
+
+        <footer className="border-t">
+          <div className="max-w-6xl mx-auto px-4 py-8 text-sm text-neutral-600 flex flex-col md:flex-row items-center justify-between gap-4">
+            <div>© <span id="year"></span> Susa Biriyanis • Memphis</div>
+            <div className="flex items-center gap-4">
+              <a className="hover:underline" href="#menu">Menu</a>
+              <a className="hover:underline" href="#order">Order</a>
+              <a className="hover:underline" href="#">Terms</a>
+            </div>
+          </div>
+        </footer>
+
+        <AdminModal open={adminOpen} onClose={()=>setAdminOpen(false)} orders={orders} setOrders={setOrders} unlockAdd={adminUnlocked} setUnlockAdd={setAdminUnlocked} />
+      </div>);
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+    document.getElementById('year').textContent = new Date().getFullYear();
+  </script>
+</body>
+</html>
